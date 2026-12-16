@@ -1,0 +1,36 @@
+# Order of the fragments (later ones win for the same symbol).
+# The reductions (schlank, schlank-bedingt, module) come right after lisbon: theme fragments may override them.
+lisbon
+schlank
+schlank-bedingt
+module
+anzeige
+gpu
+touch
+laden
+tasten
+cpufreq
+lvts
+wlan
+bluetooth
+gps
+ton
+modem
+suspend
+scp
+kleinteile
+cci
+kamera
+isp
+isp-mfb
+iommu
+jpegenc
+vcodec
+mdp
+fingerabdruck
+sd
+nfc
+sar
+adsp
+dvfsrc
+debian

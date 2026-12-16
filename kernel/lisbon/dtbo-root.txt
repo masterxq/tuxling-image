@@ -1,0 +1,3 @@
+channel-id-map
+mot,board-id
+mot,model

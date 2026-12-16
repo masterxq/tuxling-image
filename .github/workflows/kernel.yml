@@ -1,0 +1,68 @@
+# Builds the kernel packages of the Moto G60s (build/kernel.sh lisbon) from the kernel commit named in
+# kernel/lisbon/source.conf: kernel, device tree, modules, initramfs, boot images, the checks and the Debian packages
+# linux-image-<release> and linux-image-tuxling-lisbon. The packages are kept as an artifact of the run; nothing is
+# published from here.
+name: kernel
+
+on:
+  push:
+    branches: [main]
+    paths: ['kernel/**', 'build/**', 'rootfs', '.github/workflows/kernel.yml']
+  pull_request:
+    paths: ['kernel/**', 'build/**', 'rootfs', '.github/workflows/kernel.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kernel-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lisbon:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - name: Shell syntax
+        run: |
+          bash -n build/kernel.sh
+          bash -n build/kernel-inner.sh
+          sh -n kernel/lisbon/groups.sh
+      # compiler cache: restored from the newest earlier run, saved under the commit of this one
+      - uses: actions/cache/restore@v6
+        with:
+          path: ccache
+          key: kernel-lisbon-ccache-${{ github.sha }}
+          restore-keys: kernel-lisbon-ccache-
+      - name: Build
+        id: build
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/ccache
+        run: |
+          build/kernel.sh lisbon
+          echo "version=$(sed -n 's/^package_version=//p' out/kernel-lisbon/BUILDINFO)" >> "$GITHUB_OUTPUT"
+          {
+            echo '```'
+            cat out/kernel-lisbon/BUILDINFO
+            cat out/kernel-lisbon/deb/SHA256SUMS
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/cache/save@v6
+        if: ${{ always() && steps.build.outcome != 'skipped' }}
+        with:
+          path: ccache
+          key: kernel-lisbon-ccache-${{ github.sha }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tuxling-kernel-lisbon_${{ steps.build.outputs.version }}
+          path: |
+            out/kernel-lisbon/deb/*.deb
+            out/kernel-lisbon/deb/SHA256SUMS
+            out/kernel-lisbon/BUILDINFO
+            out/kernel-lisbon/config/kernel.config
+            out/kernel-lisbon/config/deviations.txt
+          if-no-files-found: error

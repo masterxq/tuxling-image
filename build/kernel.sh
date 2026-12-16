@@ -1,0 +1,72 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Builds the kernel packages of a device from the kernel commit named in kernel/<device>/source.conf:
+#
+#   linux-image-<kernel release>     boot image (kernel, device tree, initramfs) and modules
+#   linux-image-tuxling-<device>     meta package that depends on exactly this kernel
+#
+#   build/kernel.sh [<device>] [--out <folder>]
+#
+# Everything runs in the container build/Dockerfile (needs docker): configuration from kernel/<device>/config
+# (base.config and the fragments of fragments.txt, later ones win), kernel, device trees and modules, the static
+# tools of the initramfs (busybox, mke2fs, e2fsck) from their sources, the initramfs from rootfs/ (repository
+# tuxling-base, a submodule), the boot images of kernel/<device>/images.conf, the checks and the packages.
+# Result: <folder>/deb/*.deb with SHA256SUMS, <folder>/img/, <folder>/BUILDINFO (default folder out/kernel-<device>).
+# Environment: KERNEL_REPO (another source of the same commit, e.g. a local clone), JOBS, CCACHE_DIR (compiler cache
+# kept between builds, default <folder>/ccache).
+set -euo pipefail
+RP=$(cd "$(dirname "$0")/.." && pwd)
+DEVICE=lisbon OUT=
+while [ $# -gt 0 ]; do
+	case "$1" in
+		--out) OUT=$2; shift ;;
+		-*) echo "unknown option: $1" >&2; exit 2 ;;
+		*) DEVICE=$1 ;;
+	esac
+	shift
+done
+C=$RP/kernel/$DEVICE
+[ -f "$C/source.conf" ] || { echo "ERROR: unknown device $DEVICE ($C/source.conf missing)" >&2; exit 1; }
+[ -f "$RP/rootfs/build.sh" ] || { echo "ERROR: rootfs/ is empty (git submodule update --init)" >&2; exit 1; }
+REPO_OVERRIDE=${KERNEL_REPO:-}
+. "$C/source.conf"
+KERNEL_REPO=${REPO_OVERRIDE:-$KERNEL_REPO}
+OUT=${OUT:-$RP/out/kernel-$DEVICE}
+mkdir -p "$OUT/dl"
+OUT=$(cd "$OUT" && pwd)
+CCACHE=${CCACHE_DIR:-$OUT/ccache}
+mkdir -p "$CCACHE"
+log() { echo "=== $(date +%H:%M:%S) kernel: $*"; }
+
+# kernel source: exactly the commit of source.conf, without history
+S=$OUT/src
+[ -d "$S/.git" ] || git init -q "$S"
+if [ "$(git -C "$S" rev-parse -q --verify HEAD 2>/dev/null || true)" != "$KERNEL_COMMIT" ]; then
+	log "fetch $KERNEL_COMMIT from $KERNEL_REPO"
+	git -C "$S" fetch -q --depth 1 "$KERNEL_REPO" "$KERNEL_COMMIT"
+	git -C "$S" checkout -q --force --detach FETCH_HEAD
+fi
+git -C "$S" clean -q -fdx
+[ "$(git -C "$S" rev-parse HEAD)" = "$KERNEL_COMMIT" ] || { echo "ERROR: $S is not at $KERNEL_COMMIT" >&2; exit 1; }
+SDE=$(git -C "$S" log -1 --format=%ct HEAD)
+
+# sources of the static tools, checked against the sums of source.conf
+fetch() {   # fetch <url> <sha256>
+	local f=$OUT/dl/${1##*/}
+	[ -f "$f" ] || { log "download ${1##*/}"; curl -fsSL --retry 3 -o "$f.new" "$1"; mv "$f.new" "$f"; }
+	[ "$(sha256sum "$f" | cut -d' ' -f1)" = "$2" ] || { echo "ERROR: checksum of $f is not $2" >&2; exit 1; }
+}
+fetch "$BUSYBOX_URL" "$BUSYBOX_SHA256"
+fetch "$E2FSPROGS_URL" "$E2FSPROGS_SHA256"
+
+IMAGE=tuxling-image-kernel
+docker build -q -t "$IMAGE" - < "$RP/build/Dockerfile" > /dev/null
+log "$DEVICE $RELEASE, commit ${KERNEL_COMMIT:0:12} -> $OUT"
+docker run --rm -u "$(id -u):$(id -g)" \
+	-e DEVICE="$DEVICE" -e RELEASE="$RELEASE" -e DTB="$DTB" -e KERNEL_COMMIT="$KERNEL_COMMIT" \
+	-e SOURCE_DATE_EPOCH="$SDE" -e JOBS="${JOBS:-$(nproc)}" \
+	-e BUSYBOX="${BUSYBOX_URL##*/}" -e E2FSPROGS="${E2FSPROGS_URL##*/}" \
+	-e IMAGE_COMMIT="$(git -C "$RP" describe --always --dirty 2>/dev/null || echo -)" \
+	-e BASE_COMMIT="$(git -C "$RP/rootfs" rev-parse --short=8 HEAD 2>/dev/null || echo -)" \
+	-v "$RP:/proj:ro" -v "$S:/src" -v "$OUT:/work" -v "$CCACHE:/ccache" \
+	"$IMAGE" bash /proj/build/kernel-inner.sh
