@@ -45,21 +45,21 @@ jobs:
         run: |
           set -eu
           n=0
-          for s in packages/*/deb/SHA256SUMS; do
+          # One artifact is unpacked into packages/ itself, several into one folder each.
+          for s in $(find packages -name SHA256SUMS | sort); do
             (cd "$(dirname "$s")" && sha256sum -c SHA256SUMS)
             n=$((n + 1))
           done
           [ "$n" -ge 1 ] || { echo "::error::no packages in the artifacts of the run"; exit 1; }
           {
             echo '```'
-            cat packages/*/BUILDINFO
-            cat packages/*/deb/SHA256SUMS
+            find packages \( -name BUILDINFO -o -name SHA256SUMS \) -exec cat {} +
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
           name: publish-kernel_${{ inputs.run_id }}
-          path: packages/*/deb/*.deb
+          path: packages/**/*.deb
           if-no-files-found: error
 
   registry:
