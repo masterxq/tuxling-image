@@ -1,7 +1,8 @@
 # tuxling-image
 
-Builds what a phone starts from for tuxling (Linux with Plasma Mobile, based on Mobian): the kernel packages and,
-later, the installable images. Supported so far: the kernel of the Motorola Moto G60s ("lisbon").
+Builds what a phone starts from for tuxling (Linux with Plasma Mobile, based on Mobian): the kernel packages and
+the installable images, which are the [releases](https://github.com/masterxq/tuxling-image/releases) of this
+repository. Supported so far: the Motorola Moto G60s ("lisbon").
 
 | Repository | Content |
 |---|---|
@@ -49,8 +50,35 @@ the workflow [publish-kernel](.github/workflows/publish-kernel.yml), started by 
 puts exactly these packages into the APT registry `codeberg.org/tuxling` (suite `testing`). A new kernel gets a new
 `RELEASE` in `source.conf`; a version that is published is never built again.
 
+## Images
+```sh
+build/image.sh lisbon           # out/image-lisbon/tuxling-lisbon-<version>.zip
+```
+Needs docker and, on a PC, qemu-user with binfmt_misc: the build runs in a container for arm64
+(`build/Dockerfile.image`). The result is the tuxling package that
+[tuxling-installer](https://github.com/masterxq/tuxling-installer) puts onto a phone: one zip file with
+
+- `rootfs.tar.gz`, the root file system: Debian testing with the Mobian packages and the packages of the APT
+  registry `codeberg.org/tuxling`. Installed are `tuxling-common` and `tuxling-lisbon` of tuxling-base; they depend
+  on everything else, the kernel included. Nothing of the system is compiled here, so an image contains what the
+  sources carry at the time of the build, and a phone that was installed earlier reaches the same state with
+  `apt full-upgrade`. On top comes the state of a new system: host name, start profile, the user `mobian` with
+  the password `1234` (change it on the phone), language en_US, time zone UTC. No SSH key and no host keys;
+  the installer enters the keys of its user.
+- `boot.img`, the boot image out of the installed kernel package.
+- `installer.img`, the image the installer starts to write the others: kernel and device tree of that boot image
+  with an initramfs of its own (`rootfs/devices/lisbon/installer`).
+- `tuxling-package.json`, the manifest with size and checksum of each part.
+
+The steps of a device are in `image/<device>/device.sh`. The version of an image is the UTC time of its build.
+
+The workflow [image](.github/workflows/image.yml) builds the images; they are artifacts of the run. After the
+package of a run was installed on a phone with tuxling-installer, the workflow
+[release](.github/workflows/release.yml), started by hand with the id of that run, publishes exactly these files
+as the release `v<version>`.
+
 ## No vendor files
-This repository and the packages it builds contain no files of the phone manufacturers. Firmware and calibration
+This repository and what it builds contain no files of the phone manufacturers. Firmware and calibration
 stay on the device. The kernel contains the vendor drivers for WLAN, modem and TEE that are part of the kernel
 source (GPL-2.0).
 
@@ -58,8 +86,8 @@ tuxling is an independent project with no connection to Motorola, Lenovo, MediaT
 used only to name the supported phones.
 
 ## Risk
-A kernel package replaces the kernel of a phone. It is made for the phone named above and comes without any
-warranty: you use it at your own risk.
+A kernel package replaces the kernel of a phone, an image its system. Both are made for the phone named above and
+come without any warranty: you use them at your own risk.
 
 ## License
 The build scripts are GPL-3.0-or-later, see [LICENSE](LICENSE). The kernel configuration is derived from the Linux

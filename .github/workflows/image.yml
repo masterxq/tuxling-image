@@ -1,0 +1,78 @@
+# Builds the images (build/image.sh): per device the tuxling package for tuxling-installer, one zip file with the
+# root file system, the boot image and the installer image. The root file system consists of the packages that the
+# sources carry at the time of the run (Debian, Mobian, codeberg.org/tuxling), so the same commit gives a newer
+# image later. All devices of a run get the same version. The packages are kept as artifacts of the run; nothing
+# is published from here (workflow release).
+name: image
+
+on:
+  push:
+    branches: [main]
+    paths: ['image/**', 'build/image*', 'build/Dockerfile.image', 'build/tools/**', '.github/workflows/image.yml']
+  pull_request:
+    paths: ['image/**', 'build/image*', 'build/Dockerfile.image', 'build/tools/**', '.github/workflows/image.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - id: v
+        run: echo "version=$(date -u +%Y%m%d.%H%M)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [lisbon]
+    # arm64 runner: the root file system is built without emulation
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      DEVICE: ${{ matrix.device }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - name: Shell syntax
+        run: |
+          bash -n build/image.sh
+          bash -n build/image-inner.sh
+          bash -n "image/$DEVICE/device.sh"
+      - name: Build
+        run: |
+          set -eu
+          build/image.sh "$DEVICE" --version "$VERSION" --out out/image
+          cd out/image
+          sha256sum -c SHA256SUMS
+          {
+            echo '```'
+            cat BUILDINFO
+            cat SHA256SUMS
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      # the zip file stores its parts uncompressed, the archive in it is already compressed
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tuxling-${{ matrix.device }}_${{ needs.version.outputs.version }}
+          compression-level: 0
+          path: |
+            out/image/tuxling-*.zip
+            out/image/SHA256SUMS
+            out/image/BUILDINFO
+            out/image/packages.txt
+            out/image/packages-tuxling.txt
+            out/image/tuxling-package.json
+          if-no-files-found: error

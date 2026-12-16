@@ -7,9 +7,9 @@ name: kernel
 on:
   push:
     branches: [main]
-    paths: ['kernel/**', 'build/**', 'rootfs', '.github/workflows/kernel.yml']
+    paths: ['kernel/**', 'build/kernel*', 'build/Dockerfile', 'build/tools/**', 'rootfs', '.github/workflows/kernel.yml']
   pull_request:
-    paths: ['kernel/**', 'build/**', 'rootfs', '.github/workflows/kernel.yml']
+    paths: ['kernel/**', 'build/kernel*', 'build/Dockerfile', 'build/tools/**', 'rootfs', '.github/workflows/kernel.yml']
   workflow_dispatch:
 
 permissions:

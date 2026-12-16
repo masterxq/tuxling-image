@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Build environment of build/image.sh (linux/arm64): mmdebstrap for the root file system, the compiler for the
+# static programs of the installer image, the tools for archives and boot images.
+FROM debian:trixie
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    mmdebstrap debian-archive-keyring ca-certificates gpg gpgv \
+    gcc libc6-dev kmod cpio gzip pigz zstd xz-utils python3 file \
+    && rm -rf /var/lib/apt/lists/*
