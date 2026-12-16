@@ -44,7 +44,10 @@ applies the dtbo of the phone to the device tree; the device tree offers exactly
 nothing that matters.
 
 Every push is built by the workflow [kernel](.github/workflows/kernel.yml); the packages are an artifact of the
-run. Nothing is published from here yet.
+run. They reach the phones in a second step: after the packages of a run were installed and started on a phone,
+the workflow [publish-kernel](.github/workflows/publish-kernel.yml), started by hand with the id of that run,
+puts exactly these packages into the APT registry `codeberg.org/tuxling` (suite `testing`). A new kernel gets a new
+`RELEASE` in `source.conf`; a version that is published is never built again.
 
 ## No vendor files
 This repository and the packages it builds contain no files of the phone manufacturers. Firmware and calibration
