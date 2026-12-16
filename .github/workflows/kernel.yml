@@ -1,15 +1,17 @@
 # Builds the kernel packages of the Moto G60s (build/kernel.sh lisbon) from the kernel commit named in
 # kernel/lisbon/source.conf: kernel, device tree, modules, initramfs, boot images, the checks and the Debian packages
-# linux-image-<release> and linux-image-tuxling-lisbon. Pull requests are built only; their packages are an artifact
-# of the run, to be installed on a phone before the merge. A push to main builds again and publishes the packages to
-# the APT registry codeberg.org/tuxling (reusable workflow registry of pocket-debs), unless that version is there
-# already: a version that is published is never replaced, a new kernel gets a new RELEASE in source.conf.
+# linux-image-<release> and linux-image-tuxling-lisbon. Every run is a release of its own, K<number of the run +
+# RELEASE_OFFSET of source.conf>. Pull requests are built only; their packages are an artifact of the run, to be
+# installed on a phone before the merge. A push to main builds the next release and publishes its packages to the
+# APT registry codeberg.org/tuxling (reusable workflow registry of pocket-debs) and marks the commit with the tag
+# kernel-lisbon-k<n>.
 name: kernel
 
 on:
+  # not for a change of this file alone: every run on main is a new kernel for all phones
   push:
     branches: [main]
-    paths: ['kernel/**', 'build/kernel*', 'build/Dockerfile', 'build/tools/**', 'rootfs', '.github/workflows/kernel.yml']
+    paths: ['kernel/**', 'build/kernel*', 'build/Dockerfile', 'build/tools/**', 'rootfs']
   pull_request:
     paths: ['kernel/**', 'build/kernel*', 'build/Dockerfile', 'build/tools/**', 'rootfs', '.github/workflows/kernel.yml']
 
@@ -26,6 +28,7 @@ jobs:
     timeout-minutes: 150
     outputs:
       publish: ${{ steps.published.outputs.publish }}
+      release: ${{ steps.build.outputs.release }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -46,6 +49,10 @@ jobs:
         env:
           CCACHE_DIR: ${{ github.workspace }}/ccache
         run: |
+          set -eu
+          . kernel/lisbon/source.conf
+          export RELEASE=K$((RELEASE_OFFSET + GITHUB_RUN_NUMBER))
+          echo "release=$RELEASE" >> "$GITHUB_OUTPUT"
           build/kernel.sh lisbon
           echo "version=$(sed -n 's/^package_version=//p' out/kernel-lisbon/BUILDINFO)" >> "$GITHUB_OUTPUT"
           {
@@ -79,7 +86,7 @@ jobs:
           curl -fsS --retry 3 -o Packages https://codeberg.org/api/packages/tuxling/debian/dists/testing/main/binary-arm64/Packages
           if awk -v v="$VERSION" '/^Package: linux-image-tuxling-lisbon$/ {p = 1} p && /^Version: / {f = ($2 == v); exit} END {exit !f}' Packages; then
             echo "publish=no" >> "$GITHUB_OUTPUT"
-            echo "::notice::kernel $VERSION is in the registry already: built and checked, not published (new RELEASE in source.conf for a new kernel)"
+            echo "::notice::kernel $VERSION is in the registry already (run started again): not published a second time"
           else
             echo "publish=yes" >> "$GITHUB_OUTPUT"
           fi
@@ -92,3 +99,20 @@ jobs:
       artefakte: 'tuxling-kernel-*'
     secrets:
       CODEBERG_TOKEN: ${{ secrets.CODEBERG_TOKEN }}
+
+  tag:
+    needs: [lisbon, registry]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Tag the commit of the published kernel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ needs.lisbon.outputs.release }}
+        run: |
+          set -eu
+          t=kernel-lisbon-$(echo "$RELEASE" | tr 'A-Z' 'a-z')
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$t" -f sha="$GITHUB_SHA" > /dev/null
+          echo "tag $t -> $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

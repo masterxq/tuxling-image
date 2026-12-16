@@ -12,8 +12,9 @@
 # tools of the initramfs (busybox, mke2fs, e2fsck) from their sources, the initramfs from rootfs/ (repository
 # tuxling-base, a submodule), the boot images of kernel/<device>/images.conf, the checks and the packages.
 # Result: <folder>/deb/*.deb with SHA256SUMS, <folder>/img/, <folder>/BUILDINFO (default folder out/kernel-<device>).
-# Environment: KERNEL_REPO (another source of the same commit, e.g. a local clone), JOBS, CCACHE_DIR (compiler cache
-# kept between builds, default <folder>/ccache).
+# Environment: RELEASE (name of the build, e.g. K79; default DEV, the workflow kernel numbers its runs), KERNEL_REPO
+# (another source of the same commit, e.g. a local clone), JOBS, CCACHE_DIR (compiler cache kept between builds,
+# default <folder>/ccache).
 set -euo pipefail
 RP=$(cd "$(dirname "$0")/.." && pwd)
 DEVICE=lisbon OUT=
@@ -29,6 +30,7 @@ C=$RP/kernel/$DEVICE
 [ -f "$C/source.conf" ] || { echo "ERROR: unknown device $DEVICE ($C/source.conf missing)" >&2; exit 1; }
 [ -f "$RP/rootfs/build.sh" ] || { echo "ERROR: rootfs/ is empty (git submodule update --init)" >&2; exit 1; }
 REPO_OVERRIDE=${KERNEL_REPO:-}
+RELEASE=${RELEASE:-DEV}
 . "$C/source.conf"
 KERNEL_REPO=${REPO_OVERRIDE:-$KERNEL_REPO}
 OUT=${OUT:-$RP/out/kernel-$DEVICE}

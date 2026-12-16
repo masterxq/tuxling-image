@@ -47,7 +47,8 @@ nothing that matters.
 A pull request is built by the workflow [kernel](.github/workflows/kernel.yml); the packages are an artifact of
 the run and can be installed on a phone before the merge. The merge to main builds again and publishes the
 packages to the APT registry `codeberg.org/tuxling` (suite `testing`), from where the phones get them with
-`apt upgrade`. A new kernel gets a new `RELEASE` in `source.conf`; a version that is published is never replaced.
+`apt upgrade`. Every run numbers its build itself (release `K<n>`), so the build of the pull request and the one
+of the merge are two releases; the published one is marked with the tag `kernel-lisbon-k<n>`.
 
 ## Images
 ```sh
