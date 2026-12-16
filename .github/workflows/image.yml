@@ -1,8 +1,10 @@
 # Builds the images (build/image.sh): per device the tuxling package for tuxling-installer, one zip file with the
-# root file system, the boot image and the installer image. The root file system consists of the packages that the
-# sources carry at the time of the run (Debian, Mobian, codeberg.org/tuxling), so the same commit gives a newer
-# image later. All devices of a run get the same version. The packages are kept as artifacts of the run; nothing
-# is published from here (workflow release).
+# root file system, the boot image and the installer image. The version is the content of image/version, the same
+# for all devices. The root file system consists of the packages that the sources carry at the time of the run
+# (Debian, Mobian, codeberg.org/tuxling). Pull requests are built only; their packages are artifacts of the run, to
+# be installed on a phone with tuxling-installer before the merge. A push to main builds again and publishes the
+# packages as the release v<version> of this repository, unless that release exists: a new image is a commit that
+# changes image/version.
 name: image
 
 on:
@@ -11,14 +13,13 @@ on:
     paths: ['image/**', 'build/image*', 'build/Dockerfile.image', 'build/tools/**', '.github/workflows/image.yml']
   pull_request:
     paths: ['image/**', 'build/image*', 'build/Dockerfile.image', 'build/tools/**', '.github/workflows/image.yml']
-  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: image-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   version:
@@ -26,9 +27,23 @@ jobs:
     timeout-minutes: 5
     outputs:
       version: ${{ steps.v.outputs.version }}
+      release: ${{ steps.v.outputs.release }}
     steps:
+      - uses: actions/checkout@v7
       - id: v
-        run: echo "version=$(date -u +%Y%m%d.%H%M)" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          v=$(grep -vE '^[[:space:]]*(#|$)' image/version | head -n 1)
+          printf %s "$v" | grep -qxE '[A-Za-z0-9][A-Za-z0-9.+~-]*' || { echo "::error::image/version: '$v' is not a version"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if gh release view "v$v" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "release=no" >> "$GITHUB_OUTPUT"
+            echo "::notice::release v$v exists: built and checked, not released (new version in image/version for a new image)"
+          else
+            echo "release=yes" >> "$GITHUB_OUTPUT"
+          fi
 
   build:
     needs: version
@@ -76,3 +91,46 @@ jobs:
             out/image/packages-tuxling.txt
             out/image/tuxling-package.json
           if-no-files-found: error
+
+
+  release:
+    needs: [version, build]
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.version.outputs.release == 'yes' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: tuxling-*
+          path: images
+      - name: Check and release
+        run: |
+          set -eu
+          mkdir assets
+          n=0
+          # One artifact is unpacked into images/ itself, several into one folder each.
+          for s in $(find images -name SHA256SUMS | sort); do
+            d=$(dirname "$s")
+            (cd "$d" && sha256sum -c --ignore-missing SHA256SUMS)
+            dev=$(sed -n 's/^device=\([^ ]*\) .*/\1/p' "$d/BUILDINFO")
+            z=tuxling-$dev-$VERSION.zip
+            [ -f "$d/$z" ] || { echo "::error::$d holds no $z"; exit 1; }
+            mv "$d/$z" assets/
+            (cd assets && sha256sum "$z") >> assets/SHA256SUMS
+            for f in BUILDINFO packages.txt packages-tuxling.txt; do cp "$d/$f" "assets/tuxling-$dev-$VERSION.$f"; done
+            { echo "### $dev"; echo '```'; cat "$d/BUILDINFO"; echo '```'; } >> notes.md
+            n=$((n + 1))
+          done
+          [ "$n" -ge 1 ] || { echo "::error::no image in the artifacts of the run"; exit 1; }
+          {
+            echo
+            echo "Install with [tuxling-installer](https://github.com/masterxq/tuxling-installer). Checksums: SHA256SUMS."
+          } >> notes.md
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "tuxling $VERSION" \
+            --notes-file notes.md assets/*
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"

@@ -1,7 +1,9 @@
 # Builds the kernel packages of the Moto G60s (build/kernel.sh lisbon) from the kernel commit named in
 # kernel/lisbon/source.conf: kernel, device tree, modules, initramfs, boot images, the checks and the Debian packages
-# linux-image-<release> and linux-image-tuxling-lisbon. The packages are kept as an artifact of the run; nothing is
-# published from here.
+# linux-image-<release> and linux-image-tuxling-lisbon. Pull requests are built only; their packages are an artifact
+# of the run, to be installed on a phone before the merge. A push to main builds again and publishes the packages to
+# the APT registry codeberg.org/tuxling (reusable workflow registry of pocket-debs), unless that version is there
+# already: a version that is published is never replaced, a new kernel gets a new RELEASE in source.conf.
 name: kernel
 
 on:
@@ -10,19 +12,20 @@ on:
     paths: ['kernel/**', 'build/kernel*', 'build/Dockerfile', 'build/tools/**', 'rootfs', '.github/workflows/kernel.yml']
   pull_request:
     paths: ['kernel/**', 'build/kernel*', 'build/Dockerfile', 'build/tools/**', 'rootfs', '.github/workflows/kernel.yml']
-  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: kernel-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   lisbon:
     runs-on: ubuntu-24.04
     timeout-minutes: 150
+    outputs:
+      publish: ${{ steps.published.outputs.publish }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -66,3 +69,26 @@ jobs:
             out/kernel-lisbon/config/kernel.config
             out/kernel-lisbon/config/deviations.txt
           if-no-files-found: error
+
+      - name: Is this version published already?
+        id: published
+        env:
+          VERSION: ${{ steps.build.outputs.version }}
+        run: |
+          set -eu
+          curl -fsS --retry 3 -o Packages https://codeberg.org/api/packages/tuxling/debian/dists/testing/main/binary-arm64/Packages
+          if awk -v v="$VERSION" '/^Package: linux-image-tuxling-lisbon$/ {p = 1} p && /^Version: / {f = ($2 == v); exit} END {exit !f}' Packages; then
+            echo "publish=no" >> "$GITHUB_OUTPUT"
+            echo "::notice::kernel $VERSION is in the registry already: built and checked, not published (new RELEASE in source.conf for a new kernel)"
+          else
+            echo "publish=yes" >> "$GITHUB_OUTPUT"
+          fi
+
+  registry:
+    needs: lisbon
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.lisbon.outputs.publish == 'yes' }}
+    uses: masterxq/pocket-debs/.github/workflows/registry.yml@main
+    with:
+      artefakte: 'tuxling-kernel-*'
+    secrets:
+      CODEBERG_TOKEN: ${{ secrets.CODEBERG_TOKEN }}

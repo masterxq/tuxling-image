@@ -44,11 +44,10 @@ applies the dtbo of the phone to the device tree; the device tree offers exactly
 `kernel/lisbon/dtbo-symbols.txt`, all below a node no driver reads, so that this overlay succeeds and changes
 nothing that matters.
 
-Every push is built by the workflow [kernel](.github/workflows/kernel.yml); the packages are an artifact of the
-run. They reach the phones in a second step: after the packages of a run were installed and started on a phone,
-the workflow [publish-kernel](.github/workflows/publish-kernel.yml), started by hand with the id of that run,
-puts exactly these packages into the APT registry `codeberg.org/tuxling` (suite `testing`). A new kernel gets a new
-`RELEASE` in `source.conf`; a version that is published is never built again.
+A pull request is built by the workflow [kernel](.github/workflows/kernel.yml); the packages are an artifact of
+the run and can be installed on a phone before the merge. The merge to main builds again and publishes the
+packages to the APT registry `codeberg.org/tuxling` (suite `testing`), from where the phones get them with
+`apt upgrade`. A new kernel gets a new `RELEASE` in `source.conf`; a version that is published is never replaced.
 
 ## Images
 ```sh
@@ -70,12 +69,13 @@ Needs docker and, on a PC, qemu-user with binfmt_misc: the build runs in a conta
   with an initramfs of its own (`rootfs/devices/lisbon/installer`).
 - `tuxling-package.json`, the manifest with size and checksum of each part.
 
-The steps of a device are in `image/<device>/device.sh`. The version of an image is the UTC time of its build.
+The steps of a device are in `image/<device>/device.sh`. The version of the images is the content of
+[image/version](image/version).
 
-The workflow [image](.github/workflows/image.yml) builds the images; they are artifacts of the run. After the
-package of a run was installed on a phone with tuxling-installer, the workflow
-[release](.github/workflows/release.yml), started by hand with the id of that run, publishes exactly these files
-as the release `v<version>`.
+A new image is rarely needed: a phone gets every update with `apt`, and the installer updates a freshly installed
+phone as its last step. A new image is a commit that changes `image/version`. The pull request is built by the
+workflow [image](.github/workflows/image.yml); its package is an artifact of the run, to be installed on a phone
+with tuxling-installer. The merge to main builds again and publishes the package as the release `v<version>`.
 
 ## No vendor files
 This repository and what it builds contain no files of the phone manufacturers. Firmware and calibration

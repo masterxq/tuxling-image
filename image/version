@@ -1,0 +1,3 @@
+# Version of the images. A commit that changes it makes a new image: the pull request builds it for the test on a
+# phone, the merge publishes it as the release v<version>.
+20261216.0645
