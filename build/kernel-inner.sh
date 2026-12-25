@@ -188,12 +188,16 @@ cp "$R/devices/$DEVICE/files/usr/lib/lisbon/lisbon-bootctl" "$R/common/files/usr
 cc() { ${CROSS}gcc -static -O2 -s -Wall "$@"; }
 cc -o "$RD/bin/fbfill" "$I/src/fbfill.c"
 cc -o "$RD/bin/touchtest" "$I/src/touchtest.c"
-for t in lisbon-hold lisbon-lpdm lisbon-stock lisbon-peek; do cc -Wextra -o "$RD/bin/$t" "$I/src/$t.c"; done
+# charging and boot screen; the fonts are included with .incbin
+(cd "$I/src" && cc -Wextra -o "$RD/bin/tuxling-screen" tuxling-screen.c -lm)
+for t in lisbon-lpdm lisbon-stock lisbon-peek; do cc -Wextra -o "$RD/bin/$t" "$I/src/$t.c"; done
 NOLIBC="-static -nostdlib -ffreestanding -Os -s -Wl,--build-id=none -Wl,-z,max-page-size=4096"
 ${CROSS}gcc $NOLIBC -fno-builtin -Wall -Wextra -o "$RD/bin/lisbon-pmic" "$I/src/lisbon-pmic.c"
 ${CROSS}gcc $NOLIBC -o "$RD/bin/reboot-bootloader" "$I/src/reboot-to.c"
 # dm-mod of this kernel: the root file system in the area of the own slot in super is a dm-linear device
 cp "$D/kernel/drivers/md/dm-mod.ko" "$RD/lib/lisbon-dm/"
+# driver of the Type-C port: USB PD while the phone charges switched off (later the root file system loads it)
+install -D -m 644 "$D/lisbon/typec/tcpci_mt6360.ko" "$RD/lib/lisbon-typec/tcpci_mt6360.ko"
 chmod 755 "$RD/init" "$RD"/bin/*
 for s in init bin/lisbon-power bin/lisbon-weiter bin/lisbon-strom bin/lisbon-backlight bin/lisbon-super \
 	bin/lisbon-stock-laden bin/lisbon-slot bin/lisbon-bootctl bin/usb-netz; do sh -n "$RD/$s"; done
