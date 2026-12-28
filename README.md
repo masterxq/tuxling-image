@@ -90,11 +90,12 @@ Needs docker and, on a PC, qemu-user with binfmt_misc: the build runs in a conta
   from `build/static-tools.sh`.
 - `tuxling-package.json`, the manifest with size and checksum of each part.
 
-The steps of a device are in `image/<device>/device.sh`. The version of the images is the content of
-[image/version](image/version).
+The steps of a device are in `image/<device>/device.sh`. Every phone has its own
+image version, the content of `image/<device>/version`.
 
 A new image is rarely needed: a phone gets every update with `apt`, and the installer updates a freshly installed
-phone as its last step. A new image is a commit that changes `image/version`. The pull request is built by the
+phone as its last step. A new image is a commit that changes the version of its device; the
+images of the other phones are not released with it. The pull request is built by the
 workflow [image](.github/workflows/image.yml); its package is an artifact of the run, to be installed on a phone
 with tuxling-installer. The merge to main builds again and publishes the package as the release `v<version>`.
 

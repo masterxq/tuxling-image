@@ -17,7 +17,7 @@
 #   rootfs.tar.gz, boot.img, installer.img   its parts
 #   packages.txt, packages-tuxling.txt       all packages, and those from the registry
 #   BUILDINFO, SHA256SUMS
-# <version> defaults to the content of image/version.
+# <version> defaults to the content of image/<device>/version.
 # Environment: CACHE (folder for the package archives of apt, kept between builds; default none).
 set -euo pipefail
 RP=$(cd "$(dirname "$0")/.." && pwd)
@@ -34,7 +34,7 @@ done
 [ -f "$RP/image/$DEVICE/device.sh" ] || { echo "ERROR: unknown device $DEVICE (image/$DEVICE/device.sh missing)" >&2; exit 1; }
 [ -d "$RP/rootfs/devices/$DEVICE" ] || { echo "ERROR: rootfs/ is empty (git submodule update --init)" >&2; exit 1; }
 NOW=$(date -u +%s)
-VERSION=${VERSION:-$(grep -vE '^[[:space:]]*(#|$)' "$RP/image/version" | head -n 1)}
+VERSION=${VERSION:-$(grep -vE '^[[:space:]]*(#|$)' "$RP/image/$DEVICE/version" | head -n 1)}
 printf %s "$VERSION" | grep -qxE '[A-Za-z0-9][A-Za-z0-9.+~-]*' || { echo "ERROR: version $VERSION: only letters, digits and . + ~ -" >&2; exit 2; }
 OUT=${OUT:-$RP/out/image-$DEVICE}
 mkdir -p "$OUT"
