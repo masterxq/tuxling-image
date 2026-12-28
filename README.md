@@ -2,8 +2,7 @@
 
 Builds what a phone starts from for tuxling (Linux with Plasma Mobile, based on Mobian): the kernel packages and
 the installable images, which are the [releases](https://github.com/masterxq/tuxling-image/releases) of this
-repository. Kernel packages exist for the Motorola Moto G60s ("lisbon") and the OnePlus 6 ("enchilada"), images so
-far for the Moto G60s.
+repository, for the Motorola Moto G60s ("lisbon") and the OnePlus 6 ("enchilada").
 
 | Repository | Content |
 |---|---|
@@ -71,28 +70,32 @@ of the merge are two releases; the published one is marked with the tag `kernel-
 ## Images
 ```sh
 build/image.sh lisbon           # out/image-lisbon/tuxling-lisbon-<version>.zip
+build/image.sh enchilada        # out/image-enchilada/tuxling-enchilada-<version>.zip
 ```
 Needs docker and, on a PC, qemu-user with binfmt_misc: the build runs in a container for arm64
 (`build/Dockerfile.image`). The result is the tuxling package that
 [tuxling-installer](https://github.com/masterxq/tuxling-installer) puts onto a phone: one zip file with
 
 - `rootfs.tar.gz`, the root file system: Debian testing with the Mobian packages and the packages of the APT
-  registry `codeberg.org/tuxling`. Installed are `tuxling-common` and `tuxling-lisbon` of tuxling-base; they depend
+  registry `codeberg.org/tuxling`. Installed are `tuxling-common` and `tuxling-<device>` of tuxling-base; they depend
   on everything else, the kernel included. Nothing of the system is compiled here, so an image contains what the
   sources carry at the time of the build, and a phone that was installed earlier reaches the same state with
   `apt full-upgrade`. On top comes the state of a new system: host name, start profile, the user `mobian` with
   the password `1234` (change it on the phone), language en_US, time zone UTC. No SSH key and no host keys;
   the installer enters the keys of its user.
-- `boot.img`, the boot image out of the installed kernel package.
+- `boot.img`, on the Moto G60s the boot image out of the installed kernel package, on the OnePlus 6 kernel, device
+  tree and the initramfs that the installation of the kernel package made (header v0).
 - `installer.img`, the image the installer starts to write the others: kernel and device tree of that boot image
-  with an initramfs of its own (`rootfs/devices/lisbon/installer`).
+  with an initramfs of its own (`rootfs/devices/<device>/installer`). On the OnePlus 6 busybox, mke2fs and e2fsck come
+  from `build/static-tools.sh`.
 - `tuxling-package.json`, the manifest with size and checksum of each part.
 
-The steps of a device are in `image/<device>/device.sh`. The version of the images is the content of
-[image/version](image/version).
+The steps of a device are in `image/<device>/device.sh`. Every phone has its own
+image version, the content of `image/<device>/version`.
 
 A new image is rarely needed: a phone gets every update with `apt`, and the installer updates a freshly installed
-phone as its last step. A new image is a commit that changes `image/version`. The pull request is built by the
+phone as its last step. A new image is a commit that changes the version of its device; the
+images of the other phones are not released with it. The pull request is built by the
 workflow [image](.github/workflows/image.yml); its package is an artifact of the run, to be installed on a phone
 with tuxling-installer. The merge to main builds again and publishes the package as the release `v<version>`.
 

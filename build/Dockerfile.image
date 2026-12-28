@@ -5,5 +5,5 @@ FROM debian:trixie
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
     mmdebstrap debian-archive-keyring ca-certificates gpg gpgv \
-    gcc libc6-dev kmod cpio gzip pigz zstd xz-utils python3 file \
+    curl make gcc libc6-dev linux-libc-dev kmod cpio bzip2 gzip pigz zstd xz-utils python3 file \
     && rm -rf /var/lib/apt/lists/*
