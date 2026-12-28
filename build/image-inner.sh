@@ -20,6 +20,8 @@ BUILT=$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y-%m-%dT%H:%M:%SZ)
 
 # The state a new system starts with (host name, fstab, start profile, radio state, skel): only where nothing is yet
 new_state() {
+	# the placeholder of mmdebstrap would keep the fstab of the device out
+	! grep -qx "# UNCONFIGURED FSTAB FOR BASE SYSTEM" "$R/etc/fstab" 2>/dev/null || rm -f "$R/etc/fstab"
 	(cd "$DE/anlegen" && find . -type f) | while read -r f; do
 		[ -e "$R/$f" ] || install -D -o 0 -g 0 -m 644 "$DE/anlegen/$f" "$R/$f"
 	done
