@@ -1,10 +1,10 @@
-# Builds the kernel packages of the Moto G60s (build/kernel.sh lisbon) from the kernel commit named in
-# kernel/lisbon/source.conf: kernel, device tree, modules, initramfs, boot images, the checks and the Debian packages
-# linux-image-<release> and linux-image-tuxling-lisbon. Every run is a release of its own, K<number of the run +
-# RELEASE_OFFSET of source.conf>. Pull requests are built only; their packages are an artifact of the run, to be
-# installed on a phone before the merge. A push to main builds the next release and publishes its packages to the
-# APT registry codeberg.org/tuxling (reusable workflow registry of pocket-debs) and marks the commit with the tag
-# kernel-lisbon-k<n>.
+# Builds the kernel packages of the phones (build/kernel.sh <device>), each from the kernel commit named in its
+# kernel/<device>/source.conf and with its own configuration: linux-image-<release> and linux-image-tuxling-<device>.
+# Only the devices a change concerns are built: kernel/<device>/ that device, rootfs (initramfs) the Moto G60s, the
+# build scripts all. Every run is a release of its own, K<number of the run + RELEASE_OFFSET of source.conf>. Pull
+# requests are built only; their packages are an artifact of the run, to be installed on a phone before the merge. A
+# push to main builds the next release and publishes its packages to the APT registry codeberg.org/tuxling (reusable
+# workflow registry of pocket-debs) and marks the commit with the tag kernel-<device>-k<n>.
 name: kernel
 
 on:
@@ -23,59 +23,91 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  lisbon:
+  devices:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      list: ${{ steps.list.outputs.list }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: list
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -eu
+          all=$(ls kernel)
+          # pull request: only its own changes, not what main got in the meantime
+          [ "$EVENT" != pull_request ] || BASE=$(git merge-base "$BASE" HEAD)
+          if git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            files=$(git diff --name-only "$BASE" HEAD)
+          else
+            files=build/kernel.sh
+          fi
+          echo "$files"
+          devices=
+          for d in $all; do
+            pat="^(kernel/$d/|build/kernel\.sh$|build/Dockerfile$|\.github/workflows/kernel\.yml$)"
+            # what only the build of the Moto G60s uses
+            [ "$d" != lisbon ] || pat="$pat|^(build/kernel-inner\.sh$|build/tools/|rootfs$)"
+            ! printf '%s\n' "$files" | grep -qE "$pat" || devices="$devices $d"
+          done
+          echo "devices:$devices"
+          echo "list=$(printf '%s\n' $devices | jq -Rnc '[inputs | select(length > 0)]')" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: devices
+    if: ${{ needs.devices.outputs.list != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        device: ${{ fromJSON(needs.devices.outputs.list) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 150
+    env:
+      DEVICE: ${{ matrix.device }}
     outputs:
-      publish: ${{ steps.published.outputs.publish }}
-      release: ${{ steps.build.outputs.release }}
+      # one output per device: the jobs of a matrix share them
+      publish_lisbon: ${{ steps.published.outputs.publish_lisbon }}
+      publish_enchilada: ${{ steps.published.outputs.publish_enchilada }}
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: true
       - name: Shell syntax
         run: |
-          bash -n build/kernel.sh
-          bash -n build/kernel-inner.sh
+          for f in build/kernel.sh build/kernel-inner.sh kernel/*/build.sh; do bash -n "$f"; done
           sh -n kernel/lisbon/groups.sh
       # compiler cache: restored from the newest earlier run, saved under the commit of this one
       - uses: actions/cache/restore@v6
         with:
           path: ccache
-          key: kernel-lisbon-ccache-${{ github.sha }}
-          restore-keys: kernel-lisbon-ccache-
+          key: kernel-${{ matrix.device }}-ccache-${{ github.sha }}
+          restore-keys: kernel-${{ matrix.device }}-ccache-
       - name: Build
         id: build
         env:
           CCACHE_DIR: ${{ github.workspace }}/ccache
         run: |
           set -eu
-          . kernel/lisbon/source.conf
+          . "kernel/$DEVICE/source.conf"
           export RELEASE=K$((RELEASE_OFFSET + GITHUB_RUN_NUMBER))
           echo "release=$RELEASE" >> "$GITHUB_OUTPUT"
-          build/kernel.sh lisbon
-          echo "version=$(sed -n 's/^package_version=//p' out/kernel-lisbon/BUILDINFO)" >> "$GITHUB_OUTPUT"
+          build/kernel.sh "$DEVICE"
+          echo "version=$(sed -n 's/^package_version=//p' "out/kernel-$DEVICE/BUILDINFO")" >> "$GITHUB_OUTPUT"
           {
             echo '```'
-            cat out/kernel-lisbon/BUILDINFO
-            cat out/kernel-lisbon/deb/SHA256SUMS
+            cat "out/kernel-$DEVICE/BUILDINFO"
+            cat "out/kernel-$DEVICE/deb/SHA256SUMS"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/cache/save@v6
         if: ${{ always() && steps.build.outcome != 'skipped' }}
         with:
           path: ccache
-          key: kernel-lisbon-ccache-${{ github.sha }}
-      - uses: actions/upload-artifact@v7
-        with:
-          name: tuxling-kernel-lisbon_${{ steps.build.outputs.version }}
-          path: |
-            out/kernel-lisbon/deb/*.deb
-            out/kernel-lisbon/deb/SHA256SUMS
-            out/kernel-lisbon/BUILDINFO
-            out/kernel-lisbon/config/kernel.config
-            out/kernel-lisbon/config/deviations.txt
-          if-no-files-found: error
+          key: kernel-${{ matrix.device }}-ccache-${{ github.sha }}
 
       - name: Is this version published already?
         id: published
@@ -84,16 +116,32 @@ jobs:
         run: |
           set -eu
           curl -fsS --retry 3 -o Packages https://codeberg.org/api/packages/tuxling/debian/dists/testing/main/binary-arm64/Packages
-          if awk -v v="$VERSION" '/^Package: linux-image-tuxling-lisbon$/ {p = 1} p && /^Version: / {f = ($2 == v); exit} END {exit !f}' Packages; then
-            echo "publish=no" >> "$GITHUB_OUTPUT"
-            echo "::notice::kernel $VERSION is in the registry already (run started again): not published a second time"
+          if awk -v v="$VERSION" -v p="linux-image-tuxling-$DEVICE" \
+            '/^Package: / {f = ($2 == p)} f && /^Version: / && $2 == v {r = 1} END {exit !r}' Packages; then
+            echo "publish_$DEVICE=no" >> "$GITHUB_OUTPUT"
+            echo "prefix=published" >> "$GITHUB_OUTPUT"
+            echo "::notice::kernel $DEVICE $VERSION is in the registry already (run started again): not published a second time"
           else
-            echo "publish=yes" >> "$GITHUB_OUTPUT"
+            echo "publish_$DEVICE=yes" >> "$GITHUB_OUTPUT"
+            echo "prefix=tuxling" >> "$GITHUB_OUTPUT"
           fi
+      # the job registry takes the artifacts tuxling-kernel-*
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.published.outputs.prefix }}-kernel-${{ matrix.device }}_${{ steps.build.outputs.version }}
+          path: |
+            out/kernel-${{ matrix.device }}/deb/*.deb
+            out/kernel-${{ matrix.device }}/deb/SHA256SUMS
+            out/kernel-${{ matrix.device }}/BUILDINFO
+            out/kernel-${{ matrix.device }}/config/kernel.config
+            out/kernel-${{ matrix.device }}/config/deviations.txt
+          if-no-files-found: error
 
   registry:
-    needs: lisbon
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.lisbon.outputs.publish == 'yes' }}
+    needs: build
+    if: >-
+      ${{ github.event_name == 'push' && github.ref == 'refs/heads/main'
+      && (needs.build.outputs.publish_lisbon == 'yes' || needs.build.outputs.publish_enchilada == 'yes') }}
     uses: masterxq/pocket-debs/.github/workflows/registry.yml@main
     with:
       artefakte: 'tuxling-kernel-*'
@@ -101,18 +149,23 @@ jobs:
       CODEBERG_TOKEN: ${{ secrets.CODEBERG_TOKEN }}
 
   tag:
-    needs: [lisbon, registry]
+    needs: [devices, build, registry]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: write
+    strategy:
+      matrix:
+        device: ${{ fromJSON(needs.devices.outputs.list) }}
     steps:
+      - uses: actions/checkout@v7
       - name: Tag the commit of the published kernel
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE: ${{ needs.lisbon.outputs.release }}
+          DEVICE: ${{ matrix.device }}
         run: |
           set -eu
-          t=kernel-lisbon-$(echo "$RELEASE" | tr 'A-Z' 'a-z')
+          . "kernel/$DEVICE/source.conf"
+          t=kernel-$DEVICE-k$((RELEASE_OFFSET + GITHUB_RUN_NUMBER))
           gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$t" -f sha="$GITHUB_SHA" > /dev/null
           echo "tag $t -> $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

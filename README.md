@@ -2,7 +2,8 @@
 
 Builds what a phone starts from for tuxling (Linux with Plasma Mobile, based on Mobian): the kernel packages and
 the installable images, which are the [releases](https://github.com/masterxq/tuxling-image/releases) of this
-repository. Supported so far: the Motorola Moto G60s ("lisbon").
+repository. Kernel packages exist for the Motorola Moto G60s ("lisbon") and the OnePlus 6 ("enchilada"), images so
+far for the Moto G60s.
 
 | Repository | Content |
 |---|---|
@@ -16,9 +17,13 @@ repository. Supported so far: the Motorola Moto G60s ("lisbon").
 ```sh
 git submodule update --init
 build/kernel.sh lisbon          # out/kernel-lisbon/deb/*.deb
+build/kernel.sh enchilada       # out/kernel-enchilada/deb/*.deb
 ```
-Needs docker; everything runs in the container `build/Dockerfile`. The build takes the kernel commit named in
-[kernel/lisbon/source.conf](kernel/lisbon/source.conf) and makes
+Needs docker; everything runs in the container `build/Dockerfile`. Both phones use the same kernel source, each with
+its own configuration, its own packages and the commit named in its `kernel/<device>/source.conf`.
+
+### Moto G60s
+The build takes the commit of [kernel/lisbon/source.conf](kernel/lisbon/source.conf) and makes
 
 - `linux-image-<kernel release>`: the boot image (kernel, device tree, initramfs) and the modules. Installing it on
   the phone writes the boot image to the boot partition of the running slot; the kernel then runs on trial and the
@@ -44,11 +49,24 @@ applies the dtbo of the phone to the device tree; the device tree offers exactly
 `kernel/lisbon/dtbo-symbols.txt`, all below a node no driver reads, so that this overlay succeeds and changes
 nothing that matters.
 
+### OnePlus 6
+[kernel/enchilada/build.sh](kernel/enchilada/build.sh) makes
+
+- `linux-image-<kernel release>`: kernel, device tree and modules. On the phone the package makes the initramfs
+  with the firmware of the phone and writes the boot image to the boot partition of the running slot (hook
+  `zz-qcom-bootimg` of qcom-phone-utils, as in Mobian).
+- `linux-image-tuxling-enchilada`: the meta package that depends on exactly this kernel.
+
+The configuration is `kernel/enchilada/config/base.config` (a defconfig: the general part as on the Moto G60s, of the
+hardware only what the OnePlus 6 has or what can be plugged into it) plus the fragments listed in `fragments.txt`,
+later ones win. The build stops if a value of them is not in the result.
+
+### Release
 A pull request is built by the workflow [kernel](.github/workflows/kernel.yml); the packages are an artifact of
 the run and can be installed on a phone before the merge. The merge to main builds again and publishes the
 packages to the APT registry `codeberg.org/tuxling` (suite `testing`), from where the phones get them with
 `apt upgrade`. Every run numbers its build itself (release `K<n>`), so the build of the pull request and the one
-of the merge are two releases; the published one is marked with the tag `kernel-lisbon-k<n>`.
+of the merge are two releases; the published one is marked with the tag `kernel-<device>-k<n>`.
 
 ## Images
 ```sh
