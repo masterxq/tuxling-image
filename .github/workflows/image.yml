@@ -10,9 +10,9 @@ name: image
 on:
   push:
     branches: [main]
-    paths: ['image/**', 'build/image*', 'build/Dockerfile.image', 'build/tools/**', '.github/workflows/image.yml']
+    paths: ['image/**', 'build/image*', 'build/Dockerfile.image', 'build/static-tools.sh', 'build/tools/**', '.github/workflows/image.yml']
   pull_request:
-    paths: ['image/**', 'build/image*', 'build/Dockerfile.image', 'build/tools/**', '.github/workflows/image.yml']
+    paths: ['image/**', 'build/image*', 'build/Dockerfile.image', 'build/static-tools.sh', 'build/tools/**', '.github/workflows/image.yml']
 
 permissions:
   contents: read
@@ -50,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: [lisbon]
+        device: [lisbon, enchilada]
     # arm64 runner: the root file system is built without emulation
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
@@ -65,6 +65,7 @@ jobs:
         run: |
           bash -n build/image.sh
           bash -n build/image-inner.sh
+          bash -n build/static-tools.sh
           bash -n "image/$DEVICE/device.sh"
       - name: Build
         run: |
