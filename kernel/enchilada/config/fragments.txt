@@ -1,0 +1,4 @@
+# Fragments on top of base.config, later ones win; every value of them has to be in the result. kdebug (lock, DMA
+# and memory checks) is only for debug builds.
+debug
+tuxling
