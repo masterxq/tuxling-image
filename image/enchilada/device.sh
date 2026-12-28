@@ -55,9 +55,10 @@ known_parameters() {
 	done
 }
 
-# pack <ramdisk> <command line> <out>
+# pack <kernel with device tree> <ramdisk> <command line> <out>
 pack() {
-	python3 -I "$P/build/tools/mkbootimg_v0.py" "$T/kernel" "$1" "$2" "$3"
+	python3 -I "$P/build/tools/mkbootimg_v0.py" "$1" "$2" "$3" "$4"
+	shift
 	sz=$(stat -c %s "$3")
 	[ "$sz" -le $BOOT_MAX ] || die "$(basename "$3"): $sz bytes, the boot partition has $BOOT_MAX"
 	echo "$(basename "$3"): $sz bytes, kernel $KREL"
@@ -71,9 +72,13 @@ device_images() {
 	[ -s "$R/boot/vmlinuz-$KREL" ] && [ -s "$DTB" ] || die "vmlinuz or $DTB_PATH of $KREL missing"
 	cat "$R/boot/vmlinuz-$KREL" "$DTB" > "$T/kernel"
 	known_parameters "$R/boot/vmlinuz-$KREL" "$BOOT_CMDLINE $INSTALLER_CMDLINE"
-	pack "$R/boot/initrd.img-$KREL" "$BOOT_CMDLINE" "$W/boot.img"
+	pack "$T/kernel" "$R/boot/initrd.img-$KREL" "$BOOT_CMDLINE" "$W/boot.img"
 	installer_ramdisk
-	pack "$T/initramfs.cpio.gz" "$INSTALLER_CMDLINE" "$W/installer.img"
+	# the installer image starts next to the dtbo of Android, which abl must not apply; boot.img does not: the installer
+	# empties the dtbo of its slot
+	python3 -I "$P/build/tools/dtb-abl-exact.py" "$DTB" "$T/exact.dtb"
+	cat "$R/boot/vmlinuz-$KREL" "$T/exact.dtb" "$DTB" > "$T/kernel-installer"
+	pack "$T/kernel-installer" "$T/initramfs.cpio.gz" "$INSTALLER_CMDLINE" "$W/installer.img"
 }
 
 # add_module <path below the module folder>: dependencies first, into $T/order
