@@ -3,11 +3,12 @@
 # Kernel packages of the OnePlus 6 (enchilada), called by build/kernel.sh in the container build/Dockerfile.
 #   /proj  this repository (read only)   /src  kernel source at the commit to build   /work  result folder
 #   /ccache  compiler cache
-# Environment: DEVICE, RELEASE, DTB, KERNEL_COMMIT, SOURCE_DATE_EPOCH, JOBS, IMAGE_COMMIT.
+# Environment: DEVICE, RELEASE, PUBLISHED, DTB, KERNEL_COMMIT, SOURCE_DATE_EPOCH, JOBS, IMAGE_COMMIT.
 #
 # The boot path is the one of Mobian for SDM845: the package carries kernel, device tree and modules. On the phone
 # the hooks in /etc/kernel/postinst.d make the initramfs (initramfs-tools, with the firmware of the phone) and write
-# the boot image of the running slot (zz-qcom-bootimg of qcom-phone-utils).
+# the boot image of the running slot (zz-qcom-bootimg of qcom-phone-utils hands over to tuxling-kernel-select of
+# tuxling-base).
 set -euo pipefail
 C=/proj/kernel/$DEVICE
 W=/work
@@ -76,6 +77,8 @@ mk INSTALL_MOD_PATH="$K/usr" INSTALL_MOD_STRIP=1 modules_install > "$W/modules_i
 	|| { tail -20 "$W/modules_install.log" >&2; die modules_install; }
 MD=$K/usr/lib/modules/$KREL
 rm -f "$MD/build" "$MD/source"
+# mark of a published kernel, see tuxling-kernel-select
+[ "${PUBLISHED:-0}" != 1 ] || echo "$VER" > "$MD/tuxling-release"
 
 # checks: all module symbols resolve; kernel and device tree with an initramfs fit into the boot partition (64 MiB);
 # the watchdog switch of the boot image command line exists (a hang at the start has to end in a reset)
@@ -100,7 +103,8 @@ Installed-Size: $(du -sk --exclude=DEBIAN "$K" | cut -f1)
 Description: Linux $KREL for the OnePlus 6 (enchilada)
  Kernel, device tree and modules. Installing the package makes the
  initramfs and writes the boot image to the boot partition of the running
- slot (hook zz-qcom-bootimg of qcom-phone-utils).
+ slot; the kernel then runs on trial and the last published one stays as
+ fallback (tuxling-kernel-select).
 EOF
 for s in preinst postinst prerm postrm; do
 	cat > "$K/DEBIAN/$s" <<EOF

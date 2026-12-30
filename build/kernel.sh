@@ -15,7 +15,9 @@
 # tuxling-base, a submodule), the boot images of kernel/<device>/images.conf, the checks and the packages.
 # Result: <folder>/deb/*.deb with SHA256SUMS, <folder>/img/, <folder>/BUILDINFO (default folder out/kernel-<device>).
 # The folder also keeps the kernel source and the objects (about 10 GB) and is used again by the next build.
-# Environment: RELEASE (name of the build, e.g. K79; default DEV, the workflow kernel numbers its runs), KERNEL_REPO
+# Environment: RELEASE (name of the build, e.g. K79; default DEV, the workflow kernel numbers its runs), PUBLISHED (1: the
+# packages get the file tuxling-release in the module folder, only such a kernel becomes the fallback on a phone, see
+# tuxling-kernel-select; the workflow sets it for the builds of main it publishes), KERNEL_REPO
 # (another source of the same commit, e.g. a local clone), JOBS, CCACHE_DIR (compiler cache kept between builds,
 # default <folder>/ccache).
 set -euo pipefail
@@ -74,7 +76,7 @@ docker build -q -t "$IMAGE" - < "$RP/build/Dockerfile" > /dev/null
 log "$DEVICE $RELEASE, commit ${KERNEL_COMMIT:0:12} -> $OUT"
 # /tmp in memory: temporary files of the compiler
 docker run --rm --tmpfs /tmp:exec -u "$(id -u):$(id -g)" \
-	-e DEVICE="$DEVICE" -e RELEASE="$RELEASE" -e DTB="$DTB" -e KERNEL_COMMIT="$KERNEL_COMMIT" \
+	-e DEVICE="$DEVICE" -e RELEASE="$RELEASE" -e PUBLISHED="${PUBLISHED:-0}" -e DTB="$DTB" -e KERNEL_COMMIT="$KERNEL_COMMIT" \
 	-e SOURCE_DATE_EPOCH="$SDE" -e JOBS="${JOBS:-$(nproc)}" \
 	-e BUSYBOX="$(basename "${BUSYBOX_URL:-}")" -e E2FSPROGS="$(basename "${E2FSPROGS_URL:-}")" \
 	-e IMAGE_COMMIT="$(git -C "$RP" describe --always --dirty 2>/dev/null || echo -)" \

@@ -3,8 +3,8 @@
 # Inner part of build/kernel.sh, runs in the container build/Dockerfile as the calling user.
 #   /proj  this repository (read only)   /src  kernel source at the commit to build   /work  result folder
 #   /ccache  compiler cache
-# Environment: DEVICE, RELEASE, DTB, KERNEL_COMMIT, SOURCE_DATE_EPOCH, JOBS, BUSYBOX, E2FSPROGS (file names in
-# /work/dl), IMAGE_COMMIT, BASE_COMMIT.
+# Environment: DEVICE, RELEASE, PUBLISHED, DTB, KERNEL_COMMIT, SOURCE_DATE_EPOCH, JOBS, BUSYBOX, E2FSPROGS (file
+# names in /work/dl), IMAGE_COMMIT, BASE_COMMIT.
 # Steps: configure, kernel (Image.gz, device trees, modules), modules into their groups, static tools, initramfs and
 # boot images, checks, packages.
 set -euo pipefail
@@ -265,6 +265,8 @@ K=$W/pkg/k
 mkdir -p "$K/DEBIAN" "$K/boot/tuxling" "$K/usr/lib/modules"
 cp "$MAIN" "$K/boot/tuxling/boot-$KREL.img"
 cp -a "$D" "$K/usr/lib/modules/$KREL"
+# mark of a published kernel, see tuxling-kernel-select
+[ "${PUBLISHED:-0}" != 1 ] || echo "$VER" > "$K/usr/lib/modules/$KREL/tuxling-release"
 cat > "$K/DEBIAN/control" <<EOF
 Package: $PK
 Source: tuxling-kernel-$DEVICE
