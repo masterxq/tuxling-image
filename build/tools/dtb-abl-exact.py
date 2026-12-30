@@ -5,8 +5,8 @@
 With a valid dtbo on the active slot the bootloader (abl) applies one of its overlays to the appended device tree. The
 overlays belong to the device tree of Android and do not fit ours: abl gives up and stays in fastboot mode. abl skips
 the dtbo only when the appended device tree matches the board exactly: qcom,msm-id with the foundry of the SoC,
-qcom,board-id, qcom,pmic-id, oem,project-id and oem,hw-id. This writes them to the root node. The image keeps the plain
-device tree behind it, for a slot with an empty dtbo.
+qcom,board-id, qcom,pmic-id, oem,project-id and oem,hw-id. This writes them to the root node. With an empty dtbo abl
+takes the appended device tree as it is, but only when it is the only one.
 
     dtb-abl-exact.py <in.dtb> <out.dtb>
 """

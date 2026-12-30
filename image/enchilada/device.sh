@@ -74,10 +74,11 @@ device_images() {
 	known_parameters "$R/boot/vmlinuz-$KREL" "$BOOT_CMDLINE $INSTALLER_CMDLINE"
 	pack "$T/kernel" "$R/boot/initrd.img-$KREL" "$BOOT_CMDLINE" "$W/boot.img"
 	installer_ramdisk
-	# the installer image starts next to the dtbo of Android, which abl must not apply; boot.img does not: the installer
-	# empties the dtbo of its slot
+	# The installer image starts next to the dtbo of Android, which abl must not apply (boot.img does not: the installer
+	# empties the dtbo of its slot), and with an empty one on a phone with tuxling. Only one device tree: without a dtbo
+	# abl does not start a kernel with two.
 	python3 -I "$P/build/tools/dtb-abl-exact.py" "$DTB" "$T/exact.dtb"
-	cat "$R/boot/vmlinuz-$KREL" "$T/exact.dtb" "$DTB" > "$T/kernel-installer"
+	cat "$R/boot/vmlinuz-$KREL" "$T/exact.dtb" > "$T/kernel-installer"
 	pack "$T/kernel-installer" "$T/initramfs.cpio.gz" "$INSTALLER_CMDLINE" "$W/installer.img"
 }
 
