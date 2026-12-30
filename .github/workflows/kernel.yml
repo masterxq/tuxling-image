@@ -90,6 +90,8 @@ jobs:
         id: build
         env:
           CCACHE_DIR: ${{ github.workspace }}/ccache
+          # only the kernels of main become the fallback on a phone, those of a pull request are test kernels
+          PUBLISHED: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 1 || 0 }}
         run: |
           set -eu
           . "kernel/$DEVICE/source.conf"

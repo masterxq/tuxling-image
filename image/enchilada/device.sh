@@ -8,7 +8,7 @@
 #   device_images    $W/boot.img and $W/installer.img
 # The phone starts as with Mobian: kernel with the device tree appended and the initramfs of initramfs-tools in a
 # boot image with header v0. The kernel package brings vmlinuz, device tree and modules, its installation makes the
-# initramfs. On the phone zz-qcom-bootimg writes the boot image after every kernel update; here there is no phone,
+# initramfs. On the phone tuxling-kernel-select writes the boot image after every kernel update; here there is no phone,
 # so it does nothing and device_images packs the same parts.
 
 DTB_PATH=qcom/sdm845-oneplus-enchilada.dtb
@@ -22,7 +22,7 @@ cpuidle_psci.states_on=1"
 INSTALLER_CMDLINE="console=ttyMSM0,115200 loglevel=4 panic=10 qcom_wdt.early_enable=1 watchdog.open_timeout=120 \
 tuxling.installer"
 
-# Exactly one kernel, the one of this repository: zz-qcom-bootimg takes the newest installed one, a second kernel
+# Exactly one kernel, the one of this repository: the kernel installed last is started, a second one
 # would sooner or later end up in the boot image.
 device_kernel() {
 	set -- "$R"/usr/lib/modules/*/

@@ -26,7 +26,7 @@ The build takes the commit of [kernel/lisbon/source.conf](kernel/lisbon/source.c
 
 - `linux-image-<kernel release>`: the boot image (kernel, device tree, initramfs) and the modules. Installing it on
   the phone writes the boot image to the boot partition of the running slot; the kernel then runs on trial and the
-  previous one stays as fallback (`tuxling-kernel-select` of tuxling-base).
+  last published one stays as fallback (`tuxling-kernel-select` of tuxling-base).
 - `linux-image-tuxling-lisbon`: the meta package that depends on exactly this kernel.
 
 What goes into them:
@@ -53,7 +53,8 @@ nothing that matters.
 
 - `linux-image-<kernel release>`: kernel, device tree and modules. On the phone the package makes the initramfs
   with the firmware of the phone and writes the boot image to the boot partition of the running slot (hook
-  `zz-qcom-bootimg` of qcom-phone-utils, as in Mobian).
+  `zz-qcom-bootimg` of qcom-phone-utils, which hands the kernel to `tuxling-kernel-select`); trial and fallback are
+  the same as on the Moto G60s.
 - `linux-image-tuxling-enchilada`: the meta package that depends on exactly this kernel.
 
 The configuration is `kernel/enchilada/config/base.config` (a defconfig: the general part as on the Moto G60s, of the
@@ -65,7 +66,9 @@ A pull request is built by the workflow [kernel](.github/workflows/kernel.yml); 
 the run and can be installed on a phone before the merge. The merge to main builds again and publishes the
 packages to the APT registry `codeberg.org/tuxling` (suite `testing`), from where the phones get them with
 `apt upgrade`. Every run numbers its build itself (release `K<n>`), so the build of the pull request and the one
-of the merge are two releases; the published one is marked with the tag `kernel-<device>-k<n>`.
+of the merge are two releases; the published one is marked with the tag `kernel-<device>-k<n>` and brings the file
+`tuxling-release` in its module folder. Only such a kernel becomes the fallback on a phone; the build of a pull request
+is a test kernel.
 
 ## Images
 ```sh
